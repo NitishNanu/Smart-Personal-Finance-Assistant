@@ -12,6 +12,14 @@ function App() {
   const [user, setUser] = useState(null);
   const [currentView, setCurrentView] = useState("welcome");
   const [loading, setLoading] = useState(true);
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem("theme") || "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     if (auth.isAuthenticated()) {
@@ -41,6 +49,10 @@ function App() {
     setCurrentView("welcome");
   };
 
+  const toggleTheme = () => {
+    setTheme(theme === "light" ? "dark" : "light");
+  };
+
   if (loading) {
     return (
       <div className="app-container">
@@ -56,7 +68,7 @@ function App() {
           {/* Dashboard */}
           <Route
             path="/"
-            element={<ExpenseDashboard user={user} logout={handleLogout} />}
+            element={<ExpenseDashboard user={user} logout={handleLogout} theme={theme} toggleTheme={toggleTheme} />}
           />
 
           {/* Edit Profile with goBack */}
@@ -69,6 +81,7 @@ function App() {
                   if (updatedUser) setUser(updatedUser);
                   window.history.back();
                 }}
+                theme={theme}
               />
             }
           />

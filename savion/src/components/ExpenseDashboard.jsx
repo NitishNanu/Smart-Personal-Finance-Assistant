@@ -34,6 +34,8 @@ import {
   FaDownload,
   FaUpload,
   FaUserCircle,
+  FaMoon,
+  FaSun,
 } from "react-icons/fa";
 import "./ExpenseDashboard.css";
 
@@ -92,13 +94,49 @@ function EnhancedVoiceInput({ onResult, onFieldsExtracted }) {
       const mimeType = getSupportedMimeType();
       const recorder = new MediaRecorder(stream, { mimeType });
 
+      let recordedChunks = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          recordedChunks.push(e.data);
+        }
+      };
+
+      recorder.onstart = () => setRecording(true);
+
+      recorder.onstop = async () => {
+        setRecording(false);
+        try {
+          if (!recordedChunks.length) throw new Error("No audio recorded.");
+
+          const blob = new Blob(recordedChunks, { type: mimeType });
+          const fd = new FormData();
+          fd.append("file", blob, "voice.webm");
+
+          // UPDATED FOR PORT 8000
+          const res = await fetch("http://localhost:8000/api/transcribe", {
+            method: "POST",
+            body: fd,
+          });
+
+          if (!res.ok) throw new Error(await res.text());
+
+          const data = await res.json();
+          if (!data.text) throw new Error("Speech not detected.");
+
+          setLastTranscription(data.text);
+          onResult?.(data.text);
+          onFieldsExtracted?.(data.fields);
+        } catch (err) {
+          console.error("Voice process error:", err);
+          setError(err.message);
+        } finally {
+          setProcessing(false);
+        }
+      };
+
       setMediaRecorder(recorder);
       setChunks([]);
-
-      recorder.ondataavailable = (e) => setChunks((c) => [...c, e.data]);
-      recorder.onstart = () => setRecording(true);
-      recorder.onstop = () => setRecording(false);
-
       recorder.start();
     } catch (err) {
       console.error("Mic error:", err);
@@ -109,40 +147,8 @@ function EnhancedVoiceInput({ onResult, onFieldsExtracted }) {
   const stopRecording = () => {
     if (!mediaRecorder) return;
     setProcessing(true);
-
     mediaRecorder.stop();
     mediaRecorder.stream.getTracks().forEach((t) => t.stop());
-
-    mediaRecorder.onstop = async () => {
-      try {
-        if (!chunks.length) throw new Error("No audio recorded.");
-
-        const blob = new Blob(chunks, { type: mediaRecorder.mimeType });
-        const fd = new FormData();
-        fd.append("file", blob, "voice.webm");
-
-        // UPDATED FOR PORT 8000
-        const res = await fetch("http://localhost:8000/api/transcribe", {
-          method: "POST",
-          body: fd,
-        });
-
-        if (!res.ok) throw new Error(await res.text());
-
-        const data = await res.json();
-        if (!data.text) throw new Error("Speech not detected.");
-
-        setLastTranscription(data.text);
-        onResult?.(data.text);
-        onFieldsExtracted?.(data.fields);
-      } catch (err) {
-        console.error("Voice process error:", err);
-        setError(err.message);
-      } finally {
-        setProcessing(false);
-        setChunks([]);
-      }
-    };
   };
 
   return (
@@ -164,7 +170,7 @@ function EnhancedVoiceInput({ onResult, onFieldsExtracted }) {
 /* -------------------------------------------------------------
    MAIN DASHBOARD COMPONENT
 --------------------------------------------------------------*/
-export default function ExpenseDashboard({ user, logout }) {
+export default function ExpenseDashboard({ user, logout, theme, toggleTheme }) {
   const navigate = useNavigate();
 
   const [transactions, setTransactions] = useState([]);
@@ -360,6 +366,9 @@ export default function ExpenseDashboard({ user, logout }) {
       .reduce((sum, t) => sum + t.amount, 0)
   );
 
+  // Theme-aware text color for charts
+  const chartTextColor = theme === "dark" ? "#ffffff" : "#0f172a";
+
   const pieData = {
     labels: ["Income", "Expense"],
     datasets: [
@@ -368,6 +377,19 @@ export default function ExpenseDashboard({ user, logout }) {
         backgroundColor: ["#2b6cff", "#60a5fa"],
       },
     ],
+  };
+
+  const pieOptions = {
+    responsive: true,
+    maintainAspectRatio: true,
+    plugins: {
+      legend: {
+        labels: {
+          color: chartTextColor,
+          font: { size: 12, weight: 600 },
+        },
+      },
+    },
   };
 
   const barData = {
@@ -381,6 +403,29 @@ export default function ExpenseDashboard({ user, logout }) {
     ],
   };
 
+  const barOptions = {
+    responsive: true,
+    maintainAspectRatio: true,
+    plugins: {
+      legend: {
+        labels: {
+          color: chartTextColor,
+          font: { size: 12, weight: 600 },
+        },
+      },
+    },
+    scales: {
+      x: {
+        ticks: { color: chartTextColor },
+        grid: { color: theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)" },
+      },
+      y: {
+        ticks: { color: chartTextColor },
+        grid: { color: theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)" },
+      },
+    },
+  };
+
   const lineData = {
     labels: ["Next 1", "Next 2", "Next 3", "Next 4"],
     datasets: [
@@ -392,6 +437,29 @@ export default function ExpenseDashboard({ user, logout }) {
         borderColor: "#2b6cff",
       },
     ],
+  };
+
+  const lineOptions = {
+    responsive: true,
+    maintainAspectRatio: true,
+    plugins: {
+      legend: {
+        labels: {
+          color: chartTextColor,
+          font: { size: 12, weight: 600 },
+        },
+      },
+    },
+    scales: {
+      x: {
+        ticks: { color: chartTextColor },
+        grid: { color: theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)" },
+      },
+      y: {
+        ticks: { color: chartTextColor },
+        grid: { color: theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)" },
+      },
+    },
   };
 
   /* -------------------------------------------------------------
@@ -416,6 +484,9 @@ export default function ExpenseDashboard({ user, logout }) {
 
         <div className="top-actions">
           <div className="icons">
+            <div className="icon-btn theme-toggle" onClick={toggleTheme} title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}>
+              {theme === "light" ? <FaMoon /> : <FaSun />}
+            </div>
             <div className="icon-btn">
               <FaBell />
               {alerts.length > 0 && <span className="dot">{alerts.length}</span>}
@@ -503,7 +574,32 @@ export default function ExpenseDashboard({ user, logout }) {
 
           <EnhancedVoiceInput
             onResult={(t) => console.log("Voice:", t)}
-            onFieldsExtracted={(fields) => console.log("Extracted:", fields)}
+            onFieldsExtracted={async (fields) => {
+              if (!fields) return;
+              console.log("Extracted:", fields);
+              
+              try {
+                const tx = {
+                  type: fields.type || "expense",
+                  category: fields.category || "",
+                  amount: parseFloat(fields.amount) || 0,
+                  date: fields.date || new Date().toISOString().substr(0, 10),
+                  user_id: user.id,
+                };
+                
+                if (!tx.category || !tx.amount) {
+                  alert("Could not extract category or amount from voice input.");
+                  return;
+                }
+                
+                await createTx(tx);
+                console.log("Transaction created from voice:", tx);
+                refreshData();
+              } catch (err) {
+                console.error("Failed to create transaction from voice:", err);
+                alert("Failed to save voice transaction.");
+              }
+            }}
           />
 
           <div className="card actions-card">
@@ -590,7 +686,7 @@ export default function ExpenseDashboard({ user, logout }) {
             <h4 className="card-title">Income vs Expense</h4>
             <div className="chart-area">
               {summary.total_income > 0 || summary.total_expense > 0 ? (
-                <Pie data={pieData} />
+                <Pie data={pieData} options={pieOptions} />
               ) : (
                 <div className="no-data">No data</div>
               )}
@@ -601,7 +697,7 @@ export default function ExpenseDashboard({ user, logout }) {
             <h4 className="card-title">Expenses by Category</h4>
             <div className="chart-area">
               {categories.length > 0 ? (
-                <Bar data={barData} />
+                <Bar data={barData} options={barOptions} />
               ) : (
                 <div className="no-data">No category data</div>
               )}
@@ -612,7 +708,7 @@ export default function ExpenseDashboard({ user, logout }) {
             <h4 className="card-title">Spending Forecast</h4>
             <div className="chart-area">
               {forecast.length > 0 ? (
-                <Line data={lineData} />
+                <Line data={lineData} options={lineOptions} />
               ) : (
                 <div className="no-data">Insufficient data</div>
               )}
